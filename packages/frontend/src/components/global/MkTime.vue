@@ -34,10 +34,12 @@ const props = withDefaults(defineProps<{
 const _time = computed(() => parseTime(props.time));
 const invalid = computed(() => Number.isNaN(_time.value));
 const absolute = computed(() => (!invalid.value ? dateTimeFormat.format(_time.value) : i18n.ts._ago.invalid));
-const dateTime = new Date(_time);
-const padZero = (val: Number) => ('0' + val).slice(-2);
-const absoluteTimeOnly = !invalid ? 
-	`${padZero(dateTime.getHours())}:${padZero(dateTime.getMinutes())}` : i18n.ts._ago.invalid;
+const absoluteTimeOnly = computed(() => {
+	if (invalid.value) return i18n.ts._ago.invalid;
+	const dateTime = new Date(_time.value);
+	const padZero = (val: number) => ('0' + val).slice(-2);
+	return `${padZero(dateTime.getHours())}:${padZero(dateTime.getMinutes())}`;
+});
 
 // 10秒ごとの再計算のたびに作り直さないよう、インスタンスごとに一度だけ作る
 const relativeTimeLocale = {
@@ -59,29 +61,18 @@ const relative = computed<string>(()=>{
 });
 
 const relativeMix = computed<string>(() => {
-	if (props.mode === 'absolute') return ''; // absoluteではrelativeを使わないので計算しない
-	if (invalid) return i18n.ts._ago.invalid;
+	if (props.mode === 'absolute') return '';
+	if (invalid.value) return i18n.ts._ago.invalid;
 
-	const mixTimeFormat = (relative) => `${absoluteTimeOnly}(${relative})`;
-	const mixDateTimeFormat = (relative) => `${absolute}(${relative})`;
+	if (ago.value >= 86400) {
+		return `${absolute.value}(${relative.value})`;
+	}
 
-	return (
-		ago.value >= 31536000 ? mixDateTimeFormat(i18n.tsx._ago.yearsAgo({ n: Math.round(ago.value / 31536000).toString() })) :
-		ago.value >= 2592000 ? mixDateTimeFormat(i18n.tsx._ago.monthsAgo({ n: Math.round(ago.value / 2592000).toString() })) :
-		ago.value >= 604800 ? mixDateTimeFormat(i18n.tsx._ago.weeksAgo({ n: Math.round(ago.value / 604800).toString() })) :
-		ago.value >= 86400 ? mixDateTimeFormat(i18n.tsx._ago.daysAgo({ n: Math.round(ago.value / 86400).toString() })) :
-		ago.value >= 3600 ? mixTimeFormat(i18n.tsx._ago.hoursAgo({ n: Math.round(ago.value / 3600).toString() })) :
-		ago.value >= 60 ? mixTimeFormat(i18n.tsx._ago.minutesAgo({ n: (~~(ago.value / 60)).toString() })) :
-		ago.value >= 10 ? mixTimeFormat(i18n.tsx._ago.secondsAgo({ n: (~~(ago.value % 60)).toString() })) :
-		ago.value >= -3 ? i18n.ts._ago.justNow :
-		ago.value < -31536000 ? i18n.tsx._timeIn.years({ n: Math.round(-ago.value / 31536000).toString() }) :
-		ago.value < -2592000 ? i18n.tsx._timeIn.months({ n: Math.round(-ago.value / 2592000).toString() }) :
-		ago.value < -604800 ? i18n.tsx._timeIn.weeks({ n: Math.round(-ago.value / 604800).toString() }) :
-		ago.value < -86400 ? i18n.tsx._timeIn.days({ n: Math.round(-ago.value / 86400).toString() }) :
-		ago.value < -3600 ? i18n.tsx._timeIn.hours({ n: Math.round(-ago.value / 3600).toString() }) :
-		ago.value < -60 ? i18n.tsx._timeIn.minutes({ n: (~~(-ago.value / 60)).toString() }) :
-		i18n.tsx._timeIn.seconds({ n: (~~(-ago.value % 60)).toString() })
-	);
+	if (ago.value >= 10) {
+		return `${absoluteTimeOnly.value}(${relative.value})`;
+	}
+
+	return relative.value;
 });
 </script>
 
