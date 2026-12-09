@@ -43,6 +43,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkButton>
 	</div>
 </template>
+<template v-else-if="bskyDid && bskyPostRecordKey && bskyExpanded">
+	<div>
+		<iframe
+			ref="bskyIframe"
+			allow="fullscreen;web-share"
+			sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts allow-same-origin"
+			scrolling="no"
+			:style="{ position: 'relative', width: '100%', height: `${bskyHeight}px`, border: 0 }"
+			:src="`https://embed.bsky.app/embed/${bskyDid}/app.bsky.feed.post/${bskyPostRecordKey}?id=${embedId}&colorMode=system`"
+		></iframe>
+	</div>
+	<div :class="$style.action">
+		<MkButton :small="true" inline @click="setBskyExpanded(false)">
+			<i class="ti ti-x"></i> {{ i18n.ts.close }}
+		</MkButton>
+	</div>
+</template>
 <div v-else>
 	<component :is="self ? 'MkA' : 'a'" :class="[$style.link, { [$style.compact]: compact }]" :[attr]="maybeRelativeUrl" rel="nofollow noopener" :target="target" :title="url">
 		<div v-if="thumbnail && !sensitive" :class="$style.thumbnail" :style="prefer.s.dataSaver.urlPreviewThumbnail ? '' : { backgroundImage: `url('${thumbnail}')` }">
@@ -68,6 +85,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-if="tweetId" :class="$style.action">
 			<MkButton :small="true" inline @click="setTweetExpanded(true)">
 				<i class="ti ti-brand-x"></i> {{ i18n.ts.expandTweet }}
+			</MkButton>
+		</div>
+		<div v-if="bskyPostRecordKey" :class="$style.action">
+			<MkButton :small="true" inline :disabled="bskyResolving" @click="setBskyExpanded(true)">
+				<i class="ti ti-brand-bluesky"></i> {{ i18n.ts.expandTweet }}
 			</MkButton>
 		</div>
 		<div v-if="!playerEnabled && player.url" :class="$style.action">
@@ -129,6 +151,14 @@ const tweetExpanded = ref(false); // 初期値はsummaly取り終わったあと
 let tweetExpandedByUser = false;
 const embedId = `embed${Math.random().toString().replace(/\D/, '')}`;
 const tweetHeight = ref(150);
+const bskyHandleOrDid = ref<string | null>(null);
+const bskyDid = ref<string | null>(null);
+const bskyPostRecordKey = ref<string | null>(null);
+const bskyExpanded = ref(false);
+let bskyExpandedByUser = false;
+const bskyResolving = ref(false);
+const bskyHeight = ref(150);
+const bskyIframe = ref<HTMLIFrameElement | null>(null);
 const unknownUrl = ref(false);
 let isDeactivated = false;
 
@@ -147,6 +177,14 @@ if (!['http:', 'https:'].includes(requestUrl.protocol)) throw new Error('invalid
 if (requestUrl.hostname === 'twitter.com' || requestUrl.hostname === 'mobile.twitter.com' || requestUrl.hostname === 'x.com' || requestUrl.hostname === 'mobile.x.com') {
 	const m = requestUrl.pathname.match(/^\/.+\/status(?:es)?\/(\d+)/);
 	if (m) tweetId.value = m[1];
+}
+
+if (requestUrl.hostname === 'bsky.app') {
+	const m = requestUrl.pathname.match(/^\/profile\/([a-zA-Z0-9.:%-]+)\/post\/([a-zA-Z0-9._~:-]+)\/?$/);
+	if (m) {
+		bskyHandleOrDid.value = m[1];
+		bskyPostRecordKey.value = m[2];
+	}
 }
 
 if (requestUrl.hostname === 'music.youtube.com' && requestUrl.pathname.match('^/(?:watch|channel)')) {
@@ -177,6 +215,7 @@ window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 			fetching.value = false;
 			unknownUrl.value = true;
 			autoExpandTweet();
+			autoExpandBsky();
 			return;
 		}
 
@@ -187,6 +226,7 @@ window.fetch(`/url?url=${encodeURIComponent(requestUrl.href)}&lang=${versatileLa
 
 		if (!info.sensitive) {
 			autoExpandTweet();
+			autoExpandBsky();
 			if (!isDeactivated) {
 				playerEnabled.value = (props.showActions && prefer.s.expandUrlPreviewAutomatically);
 			}
@@ -200,6 +240,50 @@ function setTweetExpanded(expanded: boolean) {
 
 function autoExpandTweet() {
 	if (props.detail && !tweetExpandedByUser) tweetExpanded.value = true;
+}
+
+async function setBskyExpanded(expanded: boolean) {
+	bskyExpandedByUser = true;
+	if (!expanded) {
+		bskyExpanded.value = false;
+		return;
+	}
+	await openBskyEmbed();
+}
+
+function autoExpandBsky() {
+	if (props.detail && !bskyExpandedByUser) void openBskyEmbed();
+}
+
+async function openBskyEmbed() {
+	if (bskyHandleOrDid.value == null || bskyPostRecordKey.value == null || bskyResolving.value) return;
+	bskyResolving.value = true;
+	try {
+		if (bskyDid.value == null) {
+			if (bskyHandleOrDid.value.startsWith('did:')) {
+				bskyDid.value = bskyHandleOrDid.value;
+			} else {
+				const res = await window.fetch(`https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(bskyHandleOrDid.value)}`);
+				if (!res.ok) return;
+				const data = await res.json() as { did?: string };
+				if (typeof data.did !== 'string' || !/^did:[a-z0-9]+:[a-zA-Z0-9.:%-]+$/.test(data.did)) return;
+				bskyDid.value = data.did;
+			}
+		}
+		bskyExpanded.value = true;
+	} catch (err) {
+		if (_DEV_) console.warn('Failed to resolve Bluesky handle', err);
+	} finally {
+		bskyResolving.value = false;
+	}
+}
+
+function adjustBskyHeight(message: MessageEvent) {
+	if (message.origin !== 'https://embed.bsky.app') return;
+	if (message.source !== bskyIframe.value?.contentWindow) return;
+	if (message.data?.id !== embedId) return;
+	const height = message.data?.height;
+	if (typeof height === 'number' && Number.isFinite(height) && height > 0) bskyHeight.value = height;
 }
 
 function adjustTweetHeight(message: MessageEvent) {
@@ -224,9 +308,11 @@ function openPlayer(): void {
 }
 
 window.addEventListener('message', adjustTweetHeight);
+window.addEventListener('message', adjustBskyHeight);
 
 onUnmounted(() => {
 	window.removeEventListener('message', adjustTweetHeight);
+	window.removeEventListener('message', adjustBskyHeight);
 });
 </script>
 
