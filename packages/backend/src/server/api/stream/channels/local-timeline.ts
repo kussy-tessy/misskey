@@ -14,6 +14,7 @@ import { isQuotePacked, isRenotePacked } from '@/misc/is-renote.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
+import { isExtendedLocalUser } from '@/misc/extended-local-users.js';
 
 @Injectable({ scope: Scope.TRANSIENT })
 export class LocalTimelineChannel extends Channel {
@@ -54,7 +55,8 @@ export class LocalTimelineChannel extends Channel {
 	private async onNote(note: Packed<'Note'>) {
 		if (this.withFiles && (note.fileIds == null || note.fileIds.length === 0)) return;
 
-		if (note.user.host !== null) return;
+		// if (note.user.host !== null) return;
+		if (!isExtendedLocalUser(note.userId, note.user.host)) return;
 		if (note.visibility !== 'public') return;
 		if (note.channelId != null) return;
 		if (note.user.requireSigninToViewContents && this.user == null) return;

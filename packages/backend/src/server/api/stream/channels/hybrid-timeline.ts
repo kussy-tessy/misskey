@@ -14,6 +14,7 @@ import { isRenotePacked, isQuotePacked } from '@/misc/is-renote.js';
 import type { JsonObject } from '@/misc/json-value.js';
 import Channel, { type ChannelRequest } from '../channel.js';
 import { REQUEST } from '@nestjs/core';
+import { isExtendedLocalUser } from '@/misc/extended-local-users.js';
 
 @Injectable({ scope: Scope.TRANSIENT })
 export class HybridTimelineChannel extends Channel {
@@ -65,7 +66,8 @@ export class HybridTimelineChannel extends Channel {
 			if (!(
 				isMe ||
 				Object.hasOwn(this.following, note.userId) ||
-				(note.user.host == null && note.visibility === 'public')
+				// (note.user.host == null && note.visibility === 'public')
+				(isExtendedLocalUser(note.userId, note.user.host) && note.visibility === 'public')
 			)) {
 				return;
 			}
