@@ -6,7 +6,8 @@
 import * as Misskey from 'misskey-js';
 
 export function shouldCollapsed(note: Misskey.entities.Note, urls: string[]): boolean {
-	if(["kigurumi", "着ぐるみ"].some(x => note.tags.includes(x)) && note.files >= 1){
+	console.log()
+	if(["kigurumi", "着ぐるみ"].some(x => note.tags.includes(x)) && note.files.length >= 1){
 		return false;
 	}
 
