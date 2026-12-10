@@ -1,5 +1,5 @@
 export const extendedLocalUsers: ReadonlySet<string> = new Set([
-	'@kussy_tessy@seiran.org',
+	'@kussytessy@seiran.org',
 ]);
 
 export function isExtendedLocalUser(user: {
