@@ -66,8 +66,7 @@ export class HybridTimelineChannel extends Channel {
 			if (!(
 				isMe ||
 				Object.hasOwn(this.following, note.userId) ||
-				// (note.user.host == null && note.visibility === 'public')
-				(isExtendedLocalUser(note.userId, note.user.host) && note.visibility === 'public')
+				(isExtendedLocalUser(note.user) && note.visibility === 'public')
 			)) {
 				return;
 			}
